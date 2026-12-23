@@ -3,6 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Seguridad: la página solo puede hablar con Google Apps Script, no carga nada de afuera y no se deja incrustar -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <title>A-BRASAS</title>
 <style>
 * { margin:0; padding:0; box-sizing:border-box; }
@@ -230,8 +233,8 @@ td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: #
 .res-sub { font-size: 12px; color: #888; letter-spacing: 2px; margin-bottom: 6px; }
 .res-evnm { font-size: 15px; color: #C17F4E; font-weight: 700; margin-top: 8px; }
 .res-card { background: #141414; border: 1px solid rgba(193,127,78,.2); border-radius: 16px; padding: 24px; }
-.plato-fila { display: flex; align-items: flex-start; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid rgba(193,127,78,.2); gap: 10px; }
-.plato-fila:last-child { border-bottom: none; }
+.plato-fila { display: flex; align-items: center; justify-content: space-between; padding: 14px; margin-bottom: 10px; background: #1E1E1E; border: 1px solid rgba(193,127,78,.25); border-radius: 12px; gap: 12px; transition: border-color .15s, background .15s; }
+.plato-fila.sel { border-color: #E85F1A; background: rgba(232,95,26,.10); }
 .plato-nom { font-size: 15px; font-weight: 700; }
 .plato-desc { font-size: 12px; color: #888; margin-top: 3px; line-height: 1.5; }
 .plato-precio { font-size: 14px; color: #E85F1A; margin-top: 5px; font-weight: 700; }
@@ -266,16 +269,16 @@ td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: #
         <span class="rol-icono">👋</span>Anfitrión
       </button>
     </div>
-    <div id="error-login" class="error-msg">⚠️ Selecciona un rol e ingresa tus datos correctamente</div>
+    <div id="error-login" class="error-msg"></div>
     <div class="campo">
       <label>Tu nombre</label>
       <input type="text" id="l-nombre" placeholder="Escribe tu nombre" autocomplete="name">
     </div>
     <div class="campo">
-      <label>PIN</label>
-      <input type="password" id="l-pin" placeholder="4 dígitos" maxlength="4">
+      <label>Clave de acceso</label>
+      <input type="password" id="l-pin" placeholder="Tu clave" maxlength="64" autocomplete="current-password">
     </div>
-    <button class="btn-ingresar" onclick="ingresar()">🔥 INGRESAR</button>
+    <button class="btn-ingresar" id="btn-ingresar" onclick="ingresar()">🔥 INGRESAR</button>
     <button class="btn-reservas" onclick="irReserva()">📋 Ver formulario de reservas</button>
   </div>
 </div>
@@ -445,6 +448,16 @@ td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: #
   </div>
 </div>
 
+<div class="modal-bg" id="m-edplatos">
+  <div class="modal-caja">
+    <div class="modal-titulo">✏️ EDITAR PLATOS <button class="modal-x" onclick="cerrarModal('m-edplatos')">✕</button></div>
+    <div id="ed-info" style="background:#1E1E1E;border-radius:8px;padding:12px;margin-bottom:12px;font-size:14px"></div>
+    <div id="ed-rits"></div>
+    <div id="ed-sub" style="text-align:right;font-size:16px;font-weight:700;color:#E85F1A;margin:12px 0"></div>
+    <button class="btn btn-p btn-fw" onclick="guardarEdPlatos()" style="padding:13px;font-size:15px">✅ GUARDAR CAMBIOS</button>
+  </div>
+</div>
+
 <div class="modal-bg" id="m-dividir">
   <div class="modal-caja">
     <div class="modal-titulo">✂️ DIVIDIR CUENTA <button class="modal-x" onclick="cerrarModal('m-dividir')">✕</button></div>
@@ -454,6 +467,17 @@ td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: #
     <div id="dv-rits"></div>
     <div id="dv-resumen" style="margin:14px 0;padding:12px;background:#1E1E1E;border-radius:8px;font-size:13px;color:#C9C9C9;line-height:1.7"></div>
     <button class="btn btn-p btn-fw" onclick="confirmarDividir()" style="padding:13px;font-size:15px">✂️ CREAR CUENTA SEPARADA</button>
+  </div>
+</div>
+
+<div class="modal-bg" id="m-rep">
+  <div class="modal-caja">
+    <div class="modal-titulo">📥 DESCARGAR REPORTE <button class="modal-x" onclick="cerrarModal('m-rep')">✕</button></div>
+    <div style="font-size:12px;color:#888;margin-bottom:12px">Elige el formato. Los nombres van en orden alfabético.</div>
+    <button class="btn btn-s btn-fw" style="padding:12px;margin-bottom:8px" onclick="descargarReporte('pdf')">📄 PDF (imprimir / guardar como PDF)</button>
+    <button class="btn btn-s btn-fw" style="padding:12px;margin-bottom:8px" onclick="descargarReporte('csv')">📊 Excel (.csv)</button>
+    <button class="btn btn-s btn-fw" style="padding:12px;margin-bottom:8px" onclick="descargarReporte('word')">📝 Word (.doc)</button>
+    <button class="btn btn-s btn-fw" style="padding:12px" onclick="descargarReporte('html')">🌐 Página web (.html)</button>
   </div>
 </div>
 
@@ -482,6 +506,9 @@ td { padding: 9px 12px; border-bottom: 1px solid rgba(255,255,255,.04); color: #
 </div>
 
 <script>
+// Si alguien intenta mostrar esta página dentro de otra (clickjacking), se rompe el marco
+if (window.top !== window.self) { try { window.top.location = window.self.location; } catch (e) { document.documentElement.innerHTML = ''; } }
+
 // ════════ DATOS ════════
 var D = {
   rol: null, usuario: null, evId: null,
@@ -498,7 +525,7 @@ var D = {
       {id:'a4',nombre:'Ceviche de Chicharrón',precio:35000}
     ]
   },
-  pines: {admin:'1234',logistica:'5555',anfitrion:'1111'},
+  sesion: null,      // {rol, usuario, token, exp}: la llave temporal que da el servidor al ingresar
   gasUrl: 'https://script.google.com/macros/s/AKfycbx1rNS0kdUbzYdspApd2sz8cp9nIEn_MAZmwRx1DvLcfF_HdDOI6994TB9Fo6GbFPUZWQ/exec',
   cola: [],          // cambios pendientes de enviar al servidor (se guardan en el celular)
   cfgVisto: {},      // última versión de menú/eventos que este celular conoce del servidor
@@ -551,7 +578,7 @@ function getAd(id) {
 function ritDesc(rits) {
   return (rits||[]).map(function(r){
     var rit = getRit(r.rid);
-    return rit ? r.qty + '× ' + rit.nombre + ' (' + rit.principal + ')' : '';
+    return rit ? esc(r.qty) + '× ' + esc(rit.nombre) + ' (' + esc(rit.principal) + ')' : '';
   }).filter(Boolean).join(', ');
 }
 function totalRit(obj) {
@@ -658,7 +685,7 @@ function guardar() {
     localStorage.setItem('ab6', JSON.stringify({
       gasUrl:D.gasUrl, evId:D.evId,
       eventos:D.eventos, mesas:D.mesas, reservas:D.reservas,
-      menu:D.menu, pines:D.pines,
+      menu:D.menu,
       cola:D.cola, cfgVisto:D.cfgVisto, activoVisto:D.activoVisto
     }));
   } catch(e) {}
@@ -672,7 +699,6 @@ function cargar() {
     if(d.mesas) D.mesas = d.mesas;
     if(d.reservas) D.reservas = d.reservas;
     if(d.menu) D.menu = d.menu;
-    if(d.pines) D.pines = d.pines;
     if(d.cola) D.cola = d.cola;
     if(d.cfgVisto) D.cfgVisto = d.cfgVisto;
     if(d.activoVisto) D.activoVisto = d.activoVisto;
@@ -713,30 +739,115 @@ function selRol(rol) {
   });
 }
 
+// ── Sesión: la clave se verifica en el SERVIDOR; aquí solo se guarda la llave temporal ──
+var SES_KEY = 'ab6s';
+var SES_GRACIA = 12 * 3600 * 1000;   // sin internet la app sigue trabajando hasta 12 h después de vencer la llave; con internet manda el servidor
+var ROL_NOMBRE = {admin:'Administrador', logistica:'Logística', anfitrion:'Anfitrión'};
+var RE_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
+
+function guardarSesion() {
+  try {
+    if(D.sesion) localStorage.setItem(SES_KEY, JSON.stringify(D.sesion));
+    else localStorage.removeItem(SES_KEY);
+  } catch(e) {}
+}
+function cargarSesion() {
+  try {
+    var x = JSON.parse(localStorage.getItem(SES_KEY) || 'null');
+    if(x && x.token && x.exp + SES_GRACIA > Date.now() && ROL_NOMBRE[x.rol]) D.sesion = x;
+    else if(x) localStorage.removeItem(SES_KEY);
+  } catch(e) {}
+}
+function tokenVigente() { return (D.sesion && D.sesion.exp + SES_GRACIA > Date.now()) ? D.sesion.token : ''; }
+
+function msgLogin(t) {
+  var el = document.getElementById('error-login');
+  if(!el) return;
+  el.textContent = t ? '⚠️ ' + t : '';
+  el.style.display = t ? 'block' : 'none';
+}
+
+var ingresando = false;
 function ingresar() {
-  var nombre = document.getElementById('l-nombre').value.trim();
-  var pin = document.getElementById('l-pin').value.trim();
-  var errEl = document.getElementById('error-login');
-  if(!rolSeleccionado || !nombre || pin !== (D.pines[rolSeleccionado]||'')) {
-    errEl.style.display = 'block';
-    return;
-  }
-  errEl.style.display = 'none';
-  D.rol = rolSeleccionado;
-  D.publico = false;
-  D.usuario = nombre;
-  document.getElementById('top-rol').textContent = nombre + ' · ' + {admin:'Administrador',logistica:'Logística',anfitrion:'Anfitrión'}[D.rol];
+  if(ingresando) return;
+  var nombre = document.getElementById('l-nombre').value.trim().slice(0, 40);
+  var clave = document.getElementById('l-pin').value;
+  if(!rolSeleccionado) { msgLogin('Selecciona tu rol'); return; }
+  if(!nombre) { msgLogin('Escribe tu nombre'); return; }
+  if(!clave) { msgLogin('Escribe tu clave de acceso'); return; }
+  if(!D.gasUrl) { msgLogin('Falta la dirección del servidor.'); return; }
+  ingresando = true; msgLogin('');
+  var btn = document.getElementById('btn-ingresar');
+  if(btn) btn.textContent = '⏳ Verificando…';
+  fetchJson(D.gasUrl + '?action=login&rol=' + encodeURIComponent(rolSeleccionado) +
+    '&pin=' + encodeURIComponent(clave) + '&u=' + encodeURIComponent(nombre) + '&t=' + Date.now(), 30000).then(function(res) {
+    if(res && res.ok && res.token) {
+      D.sesion = {rol: res.rol, usuario: nombre, token: res.token, exp: res.exp};
+      guardarSesion();
+      document.getElementById('l-pin').value = '';
+      msgLogin('');
+      entrarApp();
+    } else if(res && res.bloqueado) {
+      msgLogin('Demasiados intentos. Espera ' + (res.minutos || 15) + ' minutos e inténtalo de nuevo.');
+    } else if(res && res.sinConfigurar) {
+      msgLogin('El servidor todavía no tiene las claves configuradas (falta el paso de instalación en Apps Script).');
+    } else if(res && res.ok) {
+      msgLogin('El servidor está desactualizado: falta publicar la versión con seguridad en Apps Script.');
+    } else if(res && /ocupado/i.test(res.error || '')) {
+      msgLogin('El servidor está ocupado. Inténtalo de nuevo en unos segundos.');
+    } else {
+      msgLogin('Rol o clave incorrectos' + (res && res.restantes !== undefined ? ' (te quedan ' + res.restantes + ' intentos)' : ''));
+    }
+  }).catch(function(e) {
+    msgLogin('No hay conexión con el servidor. Para ingresar se necesita internet.');
+  }).then(function() {
+    ingresando = false;
+    if(btn) btn.textContent = '🔥 INGRESAR';
+  });
+}
+
+function entrarApp() {
+  var se = D.sesion;
+  D.rol = se.rol; D.usuario = se.usuario; D.publico = false;
+  document.getElementById('top-rol').textContent = se.usuario + ' · ' + ROL_NOMBRE[se.rol];
   actualizarEvChip();
   construirTabs();
   mostrar('app');
-  var tabs = {admin:['panel','reservas','mesas','eventos','menu','config'],logistica:['panel','reservas','logistica'],anfitrion:['registro','reservas','mesas','panel']};
-  mostrarPagina((tabs[D.rol]||['panel'])[0]);
+  mostrarPagina((TABS_ROL[D.rol] || ['panel'])[0]);
   if(D.gasUrl) { sincronizar(true); iniciarSync(); }
+  procesarCola();
+}
+
+// En un dispositivo SIN sesión no se dejan guardados los datos de las personas
+// (solo queda lo que aún falta por enviar al servidor).
+function limpiarSiSinSesion() {
+  if(D.rol || D.publico || D.sesion || D.cola.length) return;
+  // Se conserva solo lo que NUNCA llegó al servidor (sin _v): al volver a ingresar se envía, así no se pierde nada.
+  var sinEnviar = function(f) { return f._v === undefined; };
+  var m2 = D.mesas.filter(sinEnviar), r2 = D.reservas.filter(sinEnviar);
+  if(m2.length !== D.mesas.length || r2.length !== D.reservas.length) { D.mesas = m2; D.reservas = r2; seq++; guardar(); }
 }
 
 function salir() {
+  D.sesion = null; guardarSesion();
   D.rol = null; D.usuario = null;
+  if(syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  limpiarSiSinSesion();
   mostrar('login');
+  actualizarIndicador();
+}
+
+// El servidor dijo que la llave ya no sirve (venció, o el administrador cerró las sesiones)
+function sesionVencida(msg) {
+  if(D.publico) return;
+  D.sesion = null; guardarSesion();
+  D.rol = null; D.usuario = null;
+  if(syncTimer) { clearInterval(syncTimer); syncTimer = null; }
+  document.querySelectorAll('.modal-bg').forEach(function(o) { o.classList.remove('abierto'); });
+  mostrar('login');
+  msgLogin(msg || 'Tu sesión venció. Ingresa de nuevo (lo que no se alcanzó a enviar se conserva).');
+  limpiarSiSinSesion();
+  actualizarIndicador();
 }
 
 // ════════ TABS ════════
@@ -767,10 +878,25 @@ function mostrarPagina(id) {
   if(id==='config') renderConfig();
 }
 
+// Si la persona está ESCRIBIENDO en un campo de esta página, no se redibuja (borraría lo que lleva escrito):
+// el refresco espera a que termine y salga del campo.
+var refrescoPendiente = false;
+function escribiendoAhora() {
+  var a = document.activeElement;
+  if(!a || !a.tagName) return false;
+  var t = String(a.tagName).toLowerCase();
+  if(t !== 'input' && t !== 'textarea' && t !== 'select') return false;
+  return !!(a.closest && a.closest('.pagina.activa'));
+}
 function refrescarPagina() {
+  if(escribiendoAhora()) { refrescoPendiente = true; return; }
+  refrescoPendiente = false;
   var p = document.querySelector('.pagina.activa');
   if(p) mostrarPagina(p.id.replace('p-',''));
 }
+document.addEventListener('focusout', function() {
+  setTimeout(function() { if(refrescoPendiente && !escribiendoAhora()) refrescarPagina(); }, 300);
+});
 
 function actualizarEvChip() {
   var ev = getEv();
@@ -793,6 +919,7 @@ var traendo = false;
 var fallos = 0;        // fallos seguidos al enviar (para el espaciado de reintentos)
 var ultimoError = '';
 var servidorViejo = false;   // el Apps Script publicado no es la versión nueva
+var rechazoPublico = '';     // motivo por el que el servidor no aceptó una reserva del formulario público
 var seq = 0;           // sube con cada cambio local o envío confirmado: sirve para
                        // descartar una lectura del servidor que quedó "vieja"
 
@@ -800,7 +927,11 @@ function listaDe(h) { return h === 'Mesas' ? D.mesas : D.reservas; }
 
 // ── Red ──
 function urlBase(action, extra) {
-  return D.gasUrl + '?action=' + action + (extra || '') + '&t=' + Date.now();
+  var abierta = (action === 'getConfig' || action === 'publicReserva');   // estas no llevan llave
+  var tk = abierta ? '' : tokenVigente();
+  return D.gasUrl + '?action=' + action + (extra || '') +
+    (tk ? '&tk=' + encodeURIComponent(tk) : '') +
+    (D.usuario ? '&u=' + encodeURIComponent(D.usuario) : '') + '&t=' + Date.now();
 }
 
 function fetchJson(url, ms) {
@@ -861,7 +992,7 @@ function construirPeticion(op) {
     if(!obj) return null; // la fila ya no existe: no hay nada que guardar
     return {
       obj: obj,
-      url: urlBase(op.h === 'Mesas' ? 'saveMesa' : 'saveReserva',
+      url: urlBase(op.h === 'Mesas' ? 'saveMesa' : ((D.publico && !tokenVigente()) ? 'publicReserva' : 'saveReserva'),
         '&evId=' + encodeURIComponent(obj.evId || op.evId || '') +
         '&data=' + encodeURIComponent(JSON.stringify(obj)))
     };
@@ -885,8 +1016,12 @@ function construirPeticion(op) {
 
 // Un cambio de menú/eventos NO se envía si este dispositivo nunca ha recibido la versión del servidor
 // y además solo tiene datos de fábrica: primero debe recibir los datos reales (los adopta al sincronizar).
+// Desde el formulario público solo viajan reservas nuevas; todo lo demás exige sesión
+function esOpPublica(op) { return D.publico && op.t === 'save' && op.h === 'Reservas'; }
+
 function puedeEnviar(op) {
   if((op.hasta || 0) > Date.now()) return false;
+  if(!esOpPublica(op) && !tokenVigente()) return false;   // sin sesión vigente: el cambio espera, no se pierde
   if((op.t === 'cfg' || op.t === 'seed') && D.cfgVisto[op.clave] === undefined && !eventosPersonalizados()) return false;
   return true;
 }
@@ -901,6 +1036,22 @@ function procesarCola() {
   enviando = true;
   actualizarIndicador();
   fetchJson(c.url, 20000).then(function(res) {
+    if(res && res.auth) { enviando = false; sesionVencida(); return; }
+    if(res && res.rechazada) {
+      // El servidor dijo NO de forma definitiva (sin permiso, datos no válidos, límite, agotado...): no se reintenta
+      quitarOp(op);
+      if(op.t === 'save') {
+        // Se quita la copia local para que no se vuelva a intentar una y otra vez
+        if(op.h === 'Mesas') D.mesas = D.mesas.filter(function(x) { return x.id !== op.id; });
+        else D.reservas = D.reservas.filter(function(x) { return x.id !== op.id; });
+      }
+      enviando = false; fallos = 0; ultimoError = ''; seq++;
+      if(esOpPublica(op)) rechazoPublico = res.error || 'No pudimos registrar tu reserva';
+      else toast(res.error || 'El servidor rechazó el cambio', 'e');
+      guardar(); actualizarIndicador(); refrescarPagina();
+      procesarCola();
+      return;
+    }
     if(res && res.conflicto) {
       // Otro dispositivo ya cambió esto: no se pisa. Se descarta el cambio local y se baja la versión del servidor.
       quitarOp(op);
@@ -936,6 +1087,7 @@ function procesarCola() {
     enviando = false; fallos = 0; ultimoError = '';
     seq++;
     guardar();
+    limpiarSiSinSesion();
     actualizarIndicador();
     procesarCola();
   }).catch(function(e) {
@@ -995,6 +1147,23 @@ function pendientesDe(h) {
   return m;
 }
 
+// Una fila que llega del servidor solo se usa si sus ids son "normales" y sus cantidades son números.
+// Así nada raro puede colarse en los botones ni en las cuentas.
+function filaSegura(f) {
+  if(!f || !RE_ID.test(String(f.id))) return false;
+  var ok = true;
+  ['rituales', 'adicionales'].forEach(function(k) {
+    if(!Array.isArray(f[k])) return;
+    f[k].forEach(function(x) {
+      if(!x) return;
+      if(x.rid !== undefined && !RE_ID.test(String(x.rid))) ok = false;
+      if(x.id !== undefined && !RE_ID.test(String(x.id))) ok = false;
+      if(x.qty !== undefined) { var q = Number(x.qty); if(!isFinite(q)) ok = false; else x.qty = q; }
+    });
+  });
+  return ok;
+}
+
 function mezclarFilas(h, locales, servidor) {
   var pend = pendientesDe(h);
   var ev = String(D.evId);
@@ -1013,6 +1182,7 @@ function mezclarFilas(h, locales, servidor) {
   });
   // Filas del servidor (para el evento actual)
   servidor.forEach(function(s) {
+    if(!filaSegura(s)) return;
     enSrv[s.id] = true;
     if(limpiando || pend[s.id] === 'del') return;               // la borramos aquí: pronto se borra allá
     if(pend[s.id] === 'save' && localPorId[s.id]) { out.push(localPorId[s.id]); return; } // lo local pendiente gana
@@ -1032,6 +1202,13 @@ function mezclarFilas(h, locales, servidor) {
   return out;
 }
 
+function configSegura(k, v) {
+  var okIds = function(arr) { return Array.isArray(arr) && arr.every(function(x) { return x && RE_ID.test(String(x.id)); }); };
+  if(k === 'menu') return !!v && okIds(v.rituales) && okIds(v.adicionales);
+  if(k === 'eventos') return okIds(v);
+  return false;
+}
+
 // Aplica menú y eventos compartidos. Devuelve true si cambió el evento seleccionado.
 function aplicarConfig(cfg) {
   var evAntes = D.evId, evCambio = false;
@@ -1046,6 +1223,7 @@ function aplicarConfig(cfg) {
     } else if(pendiente) return; // lo local pendiente gana
     if(s && s.valor) {
       if(s.updatedAt === D.cfgVisto[k]) return; // ya lo tenemos
+      if(!configSegura(k, s.valor)) return;
       if(k === 'menu' && s.valor.rituales && s.valor.adicionales) {
         D.menu = s.valor; D.cfgVisto[k] = s.updatedAt;
       }
@@ -1080,6 +1258,7 @@ function aplicarConfig(cfg) {
 function traerDelServidor() {
   var seqIni = seq;
   return fetchJson(urlBase('getAll', '&evId=' + encodeURIComponent(D.evId)), 20000).then(function(data) {
+    if(data && data.auth) { var ea = new Error('Sesión vencida'); ea.auth = true; throw ea; }
     if(!data || !data.ok) {
       throw new Error((data && data.error) || 'Respuesta inesperada del servidor');
     }
@@ -1130,6 +1309,7 @@ function sincronizar(silencioso, alTerminar) {
     fin();
   }).catch(function(e) {
     traendo = false;
+    if(e && e.auth) { sesionVencida(); fin(); return; }
     ultimoError = msgError(e);
     actualizarIndicador();
     if(!silencioso) {
@@ -1171,6 +1351,7 @@ function cargarConfigPublica() {
 function actualizarIndicador() {
   var n = D.cola.length, txt, cls;
   if(!D.gasUrl)                  { txt = '⚪ Sin sync';                    cls = ''; }
+  else if(!D.publico && n && !tokenVigente()) { txt = '🔒 Inicia sesión · ' + n; cls = 'sync-w'; }
   else if(servidorViejo)         { txt = '⚠️ Actualizar Apps Script' + (n ? ' · ' + n : ''); cls = 'sync-w'; }
   else if(n && (fallos || ultimoError)) { txt = '⚠️ Sin red · ' + n;      cls = 'sync-w'; }
   else if(n && D.cola.every(function(o){ return !puedeEnviar(o); })) { txt = '⏳ En espera · ' + n; cls = 'sync-p'; }
@@ -1181,7 +1362,11 @@ function actualizarIndicador() {
   if(chip) { chip.textContent = txt; chip.className = 'sync-chip ' + cls; }
   var est = document.getElementById('res-estado');
   if(est) {
-    if(!n) {
+    var nEst = D.publico ? D.cola.filter(esOpPublica).length : n;
+    if(rechazoPublico) {
+      est.style.color = '#f07c72';
+      est.textContent = '⚠️ ' + rechazoPublico;
+    } else if(!nEst) {
       est.style.color = '#4fc99e';
       est.textContent = '✅ Reserva recibida por A-BRASAS';
     } else if(fallos || ultimoError) {
@@ -1212,14 +1397,14 @@ function htmlPorRitual(res, ocpTotal) {
     var s = stockDe(r.id);
     if(s === null) {
       var pc = ocpTotal > 0 ? Math.min(100, Math.round(p.vend/ocpTotal*100)) : 0;
-      return '<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#C9C9C9">'+esc(r.nombre)+'</span><span style="color:#C17F4E;font-weight:700">'+p.vend+' vendidos</span></div><div class="pbar"><div class="pfill" style="width:'+pc+'%"></div></div>'+
+      return '<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#E85F1A;font-weight:700;font-size:13px">'+esc(r.nombre)+' <span style="color:#C9C9C9;font-weight:400;font-size:11px">· '+esc(r.principal)+'</span></span><span style="color:#C17F4E;font-weight:700">'+p.vend+' vendidos</span></div><div class="pbar"><div class="pfill" style="width:'+pc+'%"></div></div>'+
         '<div style="font-size:10px;color:#666;margin-top:3px">Sin tope definido (Menú → platos disponibles)</div></div>';
     }
     var disp = s - p.vend - p.pend;
     var st = estadoRitual(disp);
     var usado = p.vend + p.pend;
     var pct = s > 0 ? Math.min(100, Math.round(usado/s*100)) : 100;
-    return '<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#C9C9C9">'+esc(r.nombre)+'</span><span style="color:'+st.col+';font-weight:700">'+st.txt+'</span></div>'+
+    return '<div style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px"><span style="color:#E85F1A;font-weight:700;font-size:13px">'+esc(r.nombre)+' <span style="color:#C9C9C9;font-weight:400;font-size:11px">· '+esc(r.principal)+'</span></span><span style="color:'+st.col+';font-weight:700">'+st.txt+'</span></div>'+
       '<div class="pbar"><div class="pfill" style="width:'+pct+'%;'+(disp<=0?'background:#D64537':'')+'"></div></div>'+
       '<div style="font-size:10px;color:#888;margin-top:3px">Vendidos '+p.vend+' · Reservados '+p.pend+' · Total '+s+'</div></div>';
   }).join('');
@@ -1249,7 +1434,7 @@ function htmlCuentasAbiertas() {
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'+
         '<span style="font-weight:700;color:#F0EBE3">Mesa '+esc(g.mesa)+' <span style="font-size:11px;color:#888;font-weight:400">'+(g.cuentas.length>1?g.cuentas.length+' cuentas':'1 cuenta')+'</span></span>'+
         '<span style="font-weight:700;color:#F28C28">'+peso(g.saldo)+'</span></div>'+
-        g.cuentas.map(function(m) {
+        g.cuentas.slice().sort(porNombre).map(function(m) {
           return '<div '+(puede?'onclick="abrirCuenta(\''+m.id+'\')" style="cursor:pointer;':'style="')+'display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#C9C9C9;padding:3px 0 3px 12px">'+
             '<span>'+esc(m.nombre)+' · <span style="color:#888">'+esc(ritCorto(m.rituales))+'</span></span><span>'+peso(totalMesa(m))+'</span></div>';
         }).join('')+'</div>';
@@ -1303,11 +1488,11 @@ function renderRegistro() {
   if(!lista.length){ el.innerHTML='<div class="alert alert-i">Sin comensales registrados. Toca "+ Registrar comensal".</div>'; return; }
   el.innerHTML = lista.map(function(m){
     return '<div class="mcard"><div class="mcard-top">'+
-      '<div class="mesa-num">'+m.mesa+'</div>'+
+      '<div class="mesa-num">'+esc(m.mesa)+'</div>'+
       '<div class="mcard-info">'+
-      '<div class="mcard-nom">'+m.nombre+'</div>'+
+      '<div class="mcard-nom">'+esc(m.nombre)+'</div>'+
       '<div class="mcard-sub">'+ritDesc(m.rituales)+'</div>'+
-      (m.obs?'<div class="mcard-obs">📝 '+m.obs+'</div>':'')+
+      (m.obs?'<div class="mcard-obs">📝 '+esc(m.obs)+'</div>':'')+
       '<div class="mcard-tags">'+
       '<span class="badge badge-ok">✅ Registrado</span> '+
       '<span class="badge badge-cb">'+(m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>'+
@@ -1326,9 +1511,9 @@ function abrirModalRegistro() {
   ['mr-nom','mr-mesa','mr-tel','mr-obs'].forEach(function(id){ var e=document.getElementById(id);if(e)e.value=''; });
   document.getElementById('mr-rits').innerHTML = D.menu.rituales.map(function(r){
     return '<div style="display:flex;align-items:flex-start;justify-content:space-between;padding:11px 0;border-bottom:1px solid rgba(193,127,78,.2);gap:10px">'+
-      '<div style="flex:1"><div style="font-size:14px;font-weight:700;color:#E85F1A">'+r.nombre+'</div>'+
-      '<div style="font-size:12px;color:#C9C9C9;margin-top:2px">'+r.principal+'</div>'+
-      '<div style="font-size:11px;color:#888">'+r.entrada+' · '+r.guarnicion+'</div>'+
+      '<div style="flex:1"><div style="font-size:14px;font-weight:700;color:#E85F1A">'+esc(r.nombre)+'</div>'+
+      '<div style="font-size:12px;color:#C9C9C9;margin-top:2px">'+esc(r.principal)+'</div>'+
+      '<div style="font-size:11px;color:#888">'+esc(r.entrada)+' · '+esc(r.guarnicion)+'</div>'+
       '<div style="font-size:12px;color:#C17F4E;font-weight:700;margin-top:3px">'+peso(r.precio)+' c/u</div>'+
       '<div id="qd-'+r.id+'" style="font-size:12px;font-weight:700;margin-top:3px"></div></div>'+
       '<div class="qc"><button class="qb" onclick="chgQR(\''+r.id+'\',-1)">−</button>'+
@@ -1400,7 +1585,7 @@ function guardarRegistro() {
     var num = tel.replace(/\D/g,'');
     var rd = rits.map(function(r){ var rit=getRit(r.rid);return rit?r.qty+'× '+rit.nombre+' ('+rit.principal+')':''; }).join(', ');
     var msg = encodeURIComponent('🔥 *A-BRASAS — Registro confirmado*\n\nHola *'+nom+'*.\n🥩 '+rd+'\n🪑 Mesa '+mesa+(obs?'\n📝 '+obs:'')+'\n💰 '+m.pago+'\n\n¡Que lo disfrutes! 🔥');
-    window.open('https://wa.me/57'+num+'?text='+msg,'_blank');
+    window.open('https://wa.me/57'+num+'?text='+msg,'_blank','noopener,noreferrer');
   }
   cerrarModal('m-reg');
   renderRegistro(); renderPanel();
@@ -1433,11 +1618,11 @@ function renderMesas() {
   });
   el.innerHTML = lista.map(function(m){
     return '<div class="mcard"><div class="mcard-top">'+
-      '<div class="mesa-num" style="'+(m.cerrada?'opacity:.5':'')+'">'+m.mesa+'</div>'+
+      '<div class="mesa-num" style="'+(m.cerrada?'opacity:.5':'')+'">'+esc(m.mesa)+'</div>'+
       '<div class="mcard-info">'+
-      '<div class="mcard-nom">'+m.nombre+' '+(m.cerrada?'<span class="badge badge-gy">Cerrada</span>':'<span class="badge badge-warn">Abierta</span>')+(porMesa[String(m.mesa)]>1?' <span class="badge badge-gy">'+porMesa[String(m.mesa)]+' cuentas en la mesa</span>':'')+'</div>'+
+      '<div class="mcard-nom">'+esc(m.nombre)+' '+(m.cerrada?'<span class="badge badge-gy">Cerrada</span>':'<span class="badge badge-warn">Abierta</span>')+(porMesa[String(m.mesa)]>1?' <span class="badge badge-gy">'+porMesa[String(m.mesa)]+' cuentas en la mesa</span>':'')+'</div>'+
       '<div class="mcard-sub">'+ritDesc(m.rituales)+'</div>'+
-      (m.obs?'<div class="mcard-obs">📝 '+m.obs+'</div>':'')+
+      (m.obs?'<div class="mcard-obs">📝 '+esc(m.obs)+'</div>':'')+
       '<div class="mcard-tags">'+(m.pago?'<span class="badge badge-cb">'+(m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>':'')+'</div>'+
       '<div class="mcard-total">Rituales: '+peso(totalRit(m))+' · Adicionales: '+peso(totalAd(m))+' · <strong style="color:#E85F1A">Total: '+peso(totalMesa(m))+'</strong></div>'+
       '</div>'+
@@ -1450,18 +1635,18 @@ function renderMesas() {
 function abrirCuenta(id) {
   cuentaId = id; pagoCuenta = null;
   var m = D.mesas.find(function(x){ return x.id===id; }); if(!m) return;
-  document.getElementById('m-cuenta-titulo').innerHTML = '🪑 MESA '+m.mesa+' — '+m.nombre+' <button class="modal-x" onclick="cerrarModal(\'m-cuenta\')">✕</button>';
+  document.getElementById('m-cuenta-titulo').innerHTML = '🪑 MESA '+esc(m.mesa)+' — '+esc(m.nombre)+' <button class="modal-x" onclick="cerrarModal(\'m-cuenta\')">✕</button>';
   document.getElementById('m-cuenta-rituales').innerHTML =
     '<div style="font-size:13px;font-weight:700;color:#C17F4E;margin-bottom:8px;letter-spacing:.5px">RITUALES</div>'+
     (m.rituales||[]).map(function(r){
       var rit=getRit(r.rid); if(!rit) return '';
-      return '<div class="cr"><span>'+r.qty+'× '+rit.nombre+' — '+rit.principal+'</span><span style="color:#C17F4E">'+peso(rit.precio*r.qty)+'</span></div>';
+      return '<div class="cr"><span>'+esc(r.qty)+'× '+esc(rit.nombre)+' — '+esc(rit.principal)+'</span><span style="color:#C17F4E">'+peso(rit.precio*r.qty)+'</span></div>';
     }).join('');
   document.getElementById('m-cuenta-adics').innerHTML = D.menu.adicionales.map(function(item){
     var ex=(m.adicionales||[]).find(function(a){return a.id===item.id;});
-    var qty=ex?ex.qty:0;
+    var qty=ex?(Number(ex.qty)||0):0;
     return '<div class="cr" style="align-items:center">'+
-      '<div><div style="font-size:13px">'+item.nombre+'</div><div style="font-size:11px;color:#888">'+peso(item.precio)+' c/u</div></div>'+
+      '<div><div style="font-size:13px">'+esc(item.nombre)+'</div><div style="font-size:11px;color:#888">'+peso(item.precio)+' c/u</div></div>'+
       (!m.cerrada?
         '<div class="qc"><button class="qb" onclick="chgAd(\''+id+'\',\''+item.id+'\',-1)">−</button><span class="qn" id="ad-'+id+'-'+item.id+'">'+qty+'</span><button class="qb" onclick="chgAd(\''+id+'\',\''+item.id+'\',1)">+</button></div>':
         '<span style="font-size:16px;font-weight:700;color:#C17F4E">'+qty+' uds</span>'
@@ -1479,12 +1664,78 @@ function abrirCuenta(id) {
     document.getElementById('m-cuenta-btns').innerHTML =
       '<button class="btn btn-ok" onclick="cerrarCuenta(\''+id+'\')">💳 Cerrar cuenta</button>'+
       '<button class="btn btn-s" onclick="cerrarModal(\'m-cuenta\')">Cerrar</button>'+
+      '<button class="btn btn-s" style="grid-column:1/-1" onclick="cerrarModal(\'m-cuenta\');abrirEdPlatos(\''+id+'\',\'mesa\')">✏️ Editar platos</button>'+
       (totalPlatos(m)>1?'<button class="btn btn-s" style="grid-column:1/-1" onclick="abrirDividir(\''+id+'\')">✂️ Dividir cuenta (separar a una persona)</button>':'');
   } else {
     document.getElementById('m-cuenta-pago').innerHTML='';
     document.getElementById('m-cuenta-btns').innerHTML='<button class="btn btn-s btn-fw" onclick="cerrarModal(\'m-cuenta\')">Cerrar</button>';
   }
   abrirModal('m-cuenta');
+}
+
+// ── Editar los platos de un comensal ya registrado (mesa en sitio, o reserva del link / confirmada) ──
+var edId = null, edOrigen = null, qtysEd = {}, qtysEdOrig = {};
+function abrirEdPlatos(id, origen) {
+  var o = (origen === 'reserva' ? D.reservas : D.mesas).find(function(x){ return x.id === id; });
+  if(!o) return;
+  if(o.cerrada) { toast('La cuenta ya está cerrada: no se pueden cambiar los platos','w'); return; }
+  edId = id; edOrigen = origen; qtysEd = {}; qtysEdOrig = {};
+  (o.rituales||[]).forEach(function(r){ qtysEd[r.rid] = Number(r.qty)||0; qtysEdOrig[r.rid] = Number(r.qty)||0; });
+  document.getElementById('ed-info').innerHTML = '<strong>'+esc(o.nombre)+'</strong>'+(o.mesa?' · Mesa '+esc(o.mesa):'');
+  document.getElementById('ed-rits').innerHTML = D.menu.rituales.map(function(r){
+    return '<div style="display:flex;align-items:flex-start;justify-content:space-between;padding:11px 0;border-bottom:1px solid rgba(193,127,78,.2);gap:10px">'+
+      '<div style="flex:1"><div style="font-size:14px;font-weight:700;color:#E85F1A">'+esc(r.nombre)+'</div>'+
+      '<div style="font-size:12px;color:#C9C9C9;margin-top:2px">'+esc(r.principal)+'</div>'+
+      '<div style="font-size:12px;color:#C17F4E;font-weight:700;margin-top:3px">'+peso(r.precio)+' c/u</div>'+
+      '<div id="eq-'+r.id+'" style="font-size:12px;font-weight:700;margin-top:3px"></div></div>'+
+      '<div class="qc"><button class="qb" onclick="chgEd(\''+r.id+'\',-1)">−</button>'+
+      '<span class="qn" id="en-'+r.id+'">'+(qtysEd[r.id]||0)+'</span>'+
+      '<button class="qb" onclick="chgEd(\''+r.id+'\',1)">+</button></div></div>';
+  }).join('');
+  D.menu.rituales.forEach(function(r){ actualizarEdQuedan(r.id); });
+  actualizarEdSub();
+  abrirModal('m-edplatos');
+}
+// Platos disponibles de un ritual descontando lo que este comensal ya tenía apartado
+function edDisp(rid) {
+  var d = dispRitual(rid); if(d === null) return null;
+  return d + (qtysEdOrig[rid]||0) - (qtysEd[rid]||0);
+}
+function actualizarEdQuedan(rid) {
+  var el = document.getElementById('eq-'+rid); if(!el) return;
+  var q = edDisp(rid);
+  if(q === null) { el.textContent = ''; return; }
+  if(q > 3)      { el.textContent = 'Quedan ' + q; el.style.color = '#4fc99e'; }
+  else if(q > 0) { el.textContent = 'Quedan ' + q; el.style.color = '#F28C28'; }
+  else if(q === 0){ el.textContent = 'Quedan 0 (agotado)'; el.style.color = '#f07c72'; }
+  else           { el.textContent = '⚠️ Faltan ' + (-q) + ' (sobreventa)'; el.style.color = '#f07c72'; }
+}
+function actualizarEdSub() {
+  var t = 0;
+  Object.keys(qtysEd).forEach(function(id){ var r=getRit(id); if(r) t += r.precio*(qtysEd[id]||0); });
+  document.getElementById('ed-sub').textContent = 'Platos: ' + peso(t);
+}
+function chgEd(rid, d) {
+  qtysEd[rid] = Math.min(60, Math.max(0, (qtysEd[rid]||0) + d));
+  var el = document.getElementById('en-'+rid); if(el) el.textContent = qtysEd[rid];
+  actualizarEdQuedan(rid); actualizarEdSub();
+}
+function guardarEdPlatos() {
+  var o = (edOrigen === 'reserva' ? D.reservas : D.mesas).find(function(x){ return x.id === edId; });
+  if(!o) { cerrarModal('m-edplatos'); return; }
+  if(o.cerrada) { toast('La cuenta ya está cerrada','w'); cerrarModal('m-edplatos'); return; }
+  var rits = Object.keys(qtysEd).filter(function(id){ return qtysEd[id] > 0 && getRit(id); })
+    .map(function(id){ return {rid:id, qty:qtysEd[id]}; });
+  if(!rits.length) { toast('Debe quedar al menos 1 plato (si no viene, usa Eliminar)','w'); return; }
+  var faltan = [];
+  rits.forEach(function(x){ var q = edDisp(x.rid); if(q !== null && q < 0) faltan.push(getRit(x.rid).nombre + ': faltan ' + (-q)); });
+  if(faltan.length && !confirm('⚠️ No hay suficientes platos:\n\n' + faltan.join('\n') + '\n\n¿Guardar de todas formas?')) return;
+  o.rituales = rits;
+  if(edOrigen === 'reserva') pushReserva(o); else pushMesa(o);
+  cerrarModal('m-edplatos');
+  if(edOrigen === 'mesa' && cuentaId === edId && document.getElementById('m-cuenta').classList.contains('abierto')) abrirCuenta(edId);
+  refrescarPagina();
+  toast('Platos de ' + o.nombre + ' actualizados ✓', 'ok');
 }
 
 // ── Dividir cuenta: en una mesa puede haber varias personas con cuentas independientes ──
@@ -1631,6 +1882,7 @@ function renderReservas() {
     });
   });
 
+  lista.sort(porNombre);
   if(filtroRes==='pendiente')  lista=lista.filter(function(x){return x.estado==='pendiente';});
   if(filtroRes==='confirmada') lista=lista.filter(function(x){return x.estado==='activa'||x.estado==='cerrada';});
 
@@ -1646,16 +1898,17 @@ function renderReservas() {
     var btnAcc=x.estado==='pendiente'
       ?'<button class="btn btn-p btn-sm" onclick="abrirConfirm(\''+idQ+'\')">Confirmar</button>'
       :x.origen==='mesa'?'<button class="btn btn-p btn-sm" onclick="abrirCuenta(\''+idQ+'\')">Ver cuenta</button>':'';
-    var btnDel=x.origen==='reserva'
+    if(x.estado!=='cerrada') btnAcc+=' <button class="btn btn-s btn-sm" onclick="abrirEdPlatos(\''+idQ+'\',\''+x.origen+'\')">✏️ Platos</button>';
+    var btnDel=D.rol==='logistica'?'':x.origen==='reserva'
       ?'<button class="btn btn-d btn-sm" onclick="eliminarRes(\''+idQ+'\')">Eliminar</button>'
       :'<button class="btn btn-d btn-sm" onclick="eliminarMesa(\''+idQ+'\')">Eliminar</button>';
     return '<div class="mcard"><div class="mcard-top">'+
-      '<div class="mesa-num" style="'+mesaColor+'">'+(x.mesa||'---')+'</div>'+
+      '<div class="mesa-num" style="'+mesaColor+'">'+esc(x.mesa||'---')+'</div>'+
       '<div class="mcard-info">'+
-      '<div class="mcard-nom">'+x.nombre+'</div>'+
-      '<div class="mcard-sub">'+ritDesc(x.rituales)+' - '+x.personas+' persona'+(x.personas>1?'s':'')+'</div>'+
-      (x.obs?'<div class="mcard-obs">Obs: '+x.obs+'</div>':'')+
-      '<div class="mcard-tags">'+estadoBadge+' '+tipoBadge+' '+pagoBadge+(x.tel?' <span class="badge badge-gy">'+x.tel+'</span>':'')+'</div>'+
+      '<div class="mcard-nom">'+esc(x.nombre)+'</div>'+
+      '<div class="mcard-sub">'+ritDesc(x.rituales)+' - '+esc(x.personas)+' persona'+(x.personas>1?'s':'')+'</div>'+
+      (x.obs?'<div class="mcard-obs">Obs: '+esc(x.obs)+'</div>':'')+
+      '<div class="mcard-tags">'+estadoBadge+' '+tipoBadge+' '+pagoBadge+(x.tel?' <span class="badge badge-gy">'+esc(x.tel)+'</span>':'')+'</div>'+
       '<div class="mcard-total"><strong style="color:#E85F1A">'+peso(x.total)+'</strong></div>'+
       '</div>'+
       '<div class="mcard-btns">'+btnAcc+' '+btnDel+
@@ -1668,9 +1921,9 @@ function abrirConfirm(id) {
   var r=D.reservas.find(function(x){return x.id===id;}); if(!r) return;
   confirmId=id;
   document.getElementById('mc-info').innerHTML=
-    '<div style="font-size:15px;font-weight:700;margin-bottom:5px">'+r.nombre+'</div>'+
+    '<div style="font-size:15px;font-weight:700;margin-bottom:5px">'+esc(r.nombre)+'</div>'+
     '<div style="font-size:13px;color:#C9C9C9;margin-bottom:3px">'+ritDesc(r.rituales)+'</div>'+
-    '<div style="font-size:12px;color:#888">'+r.personas+' persona'+(r.personas>1?'s':'')+' · '+(r.tel||'Sin tel.')+'</div>'+
+    '<div style="font-size:12px;color:#888">'+esc(r.personas)+' persona'+(r.personas>1?'s':'')+' · '+esc(r.tel||'Sin tel.')+'</div>'+
     '<div style="font-size:13px;color:#E85F1A;margin-top:4px;font-weight:700">'+peso(totalRit(r))+'</div>';
   document.getElementById('mc-mesa').value='';
   document.getElementById('mc-pago').value='';
@@ -1726,7 +1979,7 @@ function renderLogistica() {
     '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px">⏳ Reservas sin confirmar</div>'+
     (!pend.length?'<div class="alert alert-ok">✅ Todas las reservas han llegado</div>':
     '<div class="twrap"><table><thead><tr><th>Nombre</th><th>Tel.</th><th>Rituales</th><th>Total</th></tr></thead><tbody>'+
-    pend.map(function(r){return'<tr><td><strong>'+r.nombre+'</strong></td><td>'+(r.tel||'—')+'</td><td>'+ritDesc(r.rituales)+'</td><td>'+peso(totalRit(r))+'</td></tr>';}).join('')+
+    pend.map(function(r){return'<tr><td><strong>'+esc(r.nombre)+'</strong></td><td>'+esc(r.tel||'—')+'</td><td>'+ritDesc(r.rituales)+'</td><td>'+peso(totalRit(r))+'</td></tr>';}).join('')+
     '</tbody></table></div>')+
     '</div>'+
     '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px">💰 Caja total</div>'+
@@ -1744,14 +1997,14 @@ function renderEventos() {
     var cnt=platosEvento(ev.id);
     return '<div class="card">'+
       '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">'+
-      '<div><div style="font-size:18px;font-weight:700;color:'+(ev.activo?'#E85F1A':'#C9C9C9')+'">'+ev.nombre+'</div>'+
-      '<div style="font-size:12px;color:#888;margin-top:3px">📅 '+(ev.fecha||'—')+' · 📍 '+(ev.lugar||'—')+' · 👥 '+cnt+'/'+ev.cupos+'</div></div>'+
+      '<div><div style="font-size:18px;font-weight:700;color:'+(ev.activo?'#E85F1A':'#C9C9C9')+'">'+esc(ev.nombre)+'</div>'+
+      '<div style="font-size:12px;color:#888;margin-top:3px">📅 '+esc(ev.fecha||'—')+' · 📍 '+esc(ev.lugar||'—')+' · 👥 '+cnt+'/'+esc(ev.cupos)+'</div></div>'+
       '<div style="display:flex;gap:6px;flex-shrink:0">'+
       (ev.activo?'<span class="badge badge-ok">Activo</span>':'<button class="btn btn-s btn-sm" onclick="activarEvento(\''+ev.id+'\')">Activar</button>')+
       '<button class="btn btn-d btn-sm" onclick="eliminarEvento(\''+ev.id+'\')">🗑</button>'+
       '</div></div><hr>'+
       '<div style="font-size:12px;color:#888;margin-bottom:6px">🔗 Link de reservas:</div>'+
-      '<div style="font-size:12px;color:#C17F4E;background:#1E1E1E;padding:9px 12px;border-radius:8px;word-break:break-all;margin-bottom:8px">'+link+'</div>'+
+      '<div style="font-size:12px;color:#C17F4E;background:#1E1E1E;padding:9px 12px;border-radius:8px;word-break:break-all;margin-bottom:8px">'+esc(link)+'</div>'+
       '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
       '<button class="btn btn-s btn-sm" onclick="copiarLink(\''+ev.id+'\')">📋 Copiar link</button>'+
       '<button class="btn btn-s btn-sm" onclick="exportarReporte(\''+ev.id+'\')">📥 Exportar reporte</button>'+
@@ -1791,28 +2044,74 @@ function copiarLink(id) {
   navigator.clipboard.writeText(link).then(function(){toast('Link copiado ✓','ok');}).catch(function(){prompt('Copia este link:',link);});
 }
 
+// Orden alfabético por nombre (ignora mayúsculas y tildes)
+function porNombre(a, b) {
+  return String(a.nombre||'').localeCompare(String(b.nombre||''), 'es', {sensitivity:'base'});
+}
+function datosReporte(evId) {
+  return {
+    ev: D.eventos.find(function(e){return e.id===evId;})||{},
+    mesas: D.mesas.filter(function(m){return m.evId===evId;}).sort(porNombre),
+    reservas: D.reservas.filter(function(r){return r.evId===evId;}).sort(porNombre)
+  };
+}
+var repEvId = null;
 function exportarReporte(evId) {
-  var ev=D.eventos.find(function(e){return e.id===evId;})||{};
-  var mesas=D.mesas.filter(function(m){return m.evId===evId;});
-  var reservas=D.reservas.filter(function(r){return r.evId===evId;});
+  repEvId = evId;
+  abrirModal('m-rep');
+}
+function descargarReporte(fmt) {
+  var d = datosReporte(repEvId), nombre = 'Reporte-' + String(d.ev.nombre||'evento').replace(/[^A-Za-z0-9ÁÉÍÓÚÑáéíóúñ]+/g,'-');
+  if(fmt === 'csv') { bajar(csvReporte(d), nombre + '.csv', 'text/csv;charset=utf-8'); }
+  else if(fmt === 'word') { bajar('\ufeff' + htmlReporte(repEvId, false), nombre + '.doc', 'application/msword'); }
+  else if(fmt === 'pdf') {
+    // Se abre el reporte listo para imprimir: en "Destino" se elige "Guardar como PDF"
+    var b = new Blob([htmlReporte(repEvId, true)], {type:'text/html;charset=utf-8'});
+    var w = window.open(URL.createObjectURL(b), '_blank');
+    if(!w) { toast('El navegador bloqueó la ventana. Permite ventanas emergentes e intenta de nuevo','w'); return; }
+  }
+  else { bajar(htmlReporte(repEvId, false), nombre + '.html', 'text/html;charset=utf-8'); }
+  cerrarModal('m-rep');
+  toast(fmt === 'pdf' ? 'Reporte abierto: elige "Guardar como PDF"' : 'Reporte descargado ✓', 'ok');
+}
+function bajar(texto, archivo, tipo) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([texto], {type: tipo}));
+  a.download = archivo; a.click();
+}
+// CSV que abre bien en Excel con tildes (BOM UTF-8; separador ";" como usa Excel en español)
+function csvCelda(v) {
+  v = String(v == null ? '' : v);
+  if(/^[=+\-@]/.test(v)) v = "'" + v;            // evita fórmulas al abrir en Excel
+  return '"' + v.replace(/"/g, '""') + '"';
+}
+function textoRit(rits) {
+  return (rits||[]).map(function(r){var rt=getRit(r.rid);return rt?r.qty+'x '+rt.nombre+' ('+rt.principal+')':'';}).filter(Boolean).join(' + ');
+}
+function csvReporte(d) {
+  var f = [], L = function(a){ f.push(a.map(csvCelda).join(';')); };
+  L(['REPORTE', d.ev.nombre||'', d.ev.fecha||'', d.ev.lugar||'']); L([]);
+  L(['MESAS (cuentas)']); L(['Mesa','Nombre','Rituales','Adicionales','Pago','Total']);
+  d.mesas.forEach(function(m){ L([m.mesa, m.nombre, textoRit(m.rituales), totalAd(m), m.pago||'', totalMesa(m)]); });
+  L([]); L(['RESERVAS']); L(['Nombre','Teléfono','Rituales','Estado','Mesa','Pago','Total']);
+  d.reservas.forEach(function(r){ L([r.nombre, r.tel||'', textoRit(r.rituales), r.estado==='confirmada'?'Confirmada':'Pendiente', r.mesa||'', r.pago||'', totalMesa(r)]); });
+  return '\ufeff' + f.join('\r\n');
+}
+function htmlReporte(evId, imprimir) {
+  var d = datosReporte(evId), ev = d.ev, mesas = d.mesas, reservas = d.reservas;
   var cj=calcCaja(mesas), cEf=cj.ef, cTr=cj.tr;
-  var html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Reporte '+ev.nombre+'</title><style>body{font-family:Arial;padding:30px;color:#222;}h1{color:#E85F1A;}h2{color:#8A5632;margin-top:24px;}table{width:100%;border-collapse:collapse;margin-top:8px;}th{background:#0A0A0A;color:#E85F1A;padding:8px 12px;text-align:left;font-size:12px;}td{padding:8px 12px;border-bottom:1px solid #eee;font-size:13px;}.res{background:#f9f5f0;border-radius:8px;padding:16px;margin:16px 0;}.rfl{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;}.total{font-size:22px;font-weight:700;color:#E85F1A;}</style></head><body>'+
+  var html='<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Reporte '+esc(ev.nombre)+'</title><style>body{font-family:Arial;padding:30px;color:#222;}h1{color:#E85F1A;}h2{color:#8A5632;margin-top:24px;}table{width:100%;border-collapse:collapse;margin-top:8px;}th{background:#0A0A0A;color:#E85F1A;padding:8px 12px;text-align:left;font-size:12px;}td{padding:8px 12px;border-bottom:1px solid #eee;font-size:13px;}.res{background:#f9f5f0;border-radius:8px;padding:16px;margin:16px 0;}.rfl{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;}.total{font-size:22px;font-weight:700;color:#E85F1A;}</style></head><body>'+
     '<h1>🔥 A-BRASAS — Amigos & Parrilla</h1>'+
-    '<h2>'+ev.nombre+'</h2><p>📅 '+(ev.fecha||'—')+' · 📍 '+(ev.lugar||'—')+' · Generado: '+new Date().toLocaleString('es-CO')+'</p>'+
+    '<h2>'+esc(ev.nombre)+'</h2><p>📅 '+esc(ev.fecha||'—')+' · 📍 '+esc(ev.lugar||'—')+' · Generado: '+new Date().toLocaleString('es-CO')+'</p>'+
     '<div class="res"><div class="rfl"><span>💵 Efectivo</span><strong>'+peso(cEf)+'</strong></div><div class="rfl"><span>📲 Transferencia</span><strong>'+peso(cTr)+'</strong></div><div class="rfl"><span class="total">TOTAL COBRADO</span><strong class="total">'+peso(cj.cobrado)+'</strong></div><div class="rfl"><span>⏳ Por cobrar ('+cj.nAb+' cuentas abiertas)</span><strong>'+peso(cj.pend)+'</strong></div><div class="rfl"><span>Total vendido</span><strong>'+peso(cj.vendido)+'</strong></div></div>'+
     '<h2>Mesas ('+mesas.length+')</h2><table><thead><tr><th>Mesa</th><th>Nombre</th><th>Rituales</th><th>Adicionales</th><th>Pago</th><th>Total</th></tr></thead><tbody>'+
-    mesas.map(function(m){return'<tr><td>'+m.mesa+'</td><td>'+m.nombre+'</td><td>'+ritDesc(m.rituales)+'</td><td>'+peso(totalAd(m))+'</td><td>'+(m.pago||'—')+'</td><td><strong>'+peso(totalMesa(m))+'</strong></td></tr>';}).join('')+
+    mesas.map(function(m){return'<tr><td>'+esc(m.mesa)+'</td><td>'+esc(m.nombre)+'</td><td>'+ritDesc(m.rituales)+'</td><td>'+peso(totalAd(m))+'</td><td>'+esc(m.pago||'—')+'</td><td><strong>'+peso(totalMesa(m))+'</strong></td></tr>';}).join('')+
     '</tbody></table>'+
     '<h2>Reservas ('+reservas.length+')</h2><table><thead><tr><th>Nombre</th><th>Tel.</th><th>Rituales</th><th>Estado</th><th>Mesa</th><th>Pago</th><th>Total</th></tr></thead><tbody>'+
-    reservas.map(function(r){return'<tr><td>'+r.nombre+'</td><td>'+(r.tel||'—')+'</td><td>'+ritDesc(r.rituales)+'</td><td>'+(r.estado==='confirmada'?'✅ Confirmada':'⏳ Pendiente')+'</td><td>'+(r.mesa||'—')+'</td><td>'+(r.pago||'—')+'</td><td><strong>'+peso(totalRit(r))+'</strong></td></tr>';}).join('')+
+    reservas.map(function(r){return'<tr><td>'+esc(r.nombre)+'</td><td>'+esc(r.tel||'—')+'</td><td>'+ritDesc(r.rituales)+'</td><td>'+(r.estado==='confirmada'?'✅ Confirmada':'⏳ Pendiente')+'</td><td>'+esc(r.mesa||'—')+'</td><td>'+esc(r.pago||'—')+'</td><td><strong>'+peso(totalRit(r))+'</strong></td></tr>';}).join('')+
     '</tbody></table>'+
-    '<div style="margin-top:30px;padding-top:14px;border-top:2px solid #E85F1A;text-align:center;color:#888;font-size:12px">A-BRASAS · Amigos & Parrilla</div></body></html>';
-  var b=new Blob([html],{type:'text/html'});
-  var a=document.createElement('a');
-  a.href=URL.createObjectURL(b);
-  a.download='Reporte-'+(ev.nombre||'evento').replace(/\s/g,'-')+'.html';
-  a.click();
-  toast('Reporte descargado ✓','ok');
+    '<div style="margin-top:30px;padding-top:14px;border-top:2px solid #E85F1A;text-align:center;color:#888;font-size:12px">A-BRASAS · Amigos & Parrilla</div>'+(imprimir?'<script>window.onload=function(){setTimeout(function(){window.print();},400);};<\/script>':'')+'</body></html>';
+  return html;
 }
 
 // ════════ MENÚ ════════
@@ -1822,13 +2121,13 @@ function renderMenu() {
     D.menu.rituales.map(function(r,i){
       return '<div class="card" style="background:#1E1E1E;margin-bottom:10px">'+
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">'+
-        '<input type="text" class="fi" style="font-size:15px;font-weight:700;color:#E85F1A;background:transparent;border:none;padding:0;flex:1" value="'+r.nombre+'" onchange="uR('+i+',\'nombre\',this.value)">'+
+        '<input type="text" class="fi" style="font-size:15px;font-weight:700;color:#E85F1A;background:transparent;border:none;padding:0;flex:1" value="'+esc(r.nombre)+'" onchange="uR('+i+',\'nombre\',this.value)">'+
         '<button class="btn btn-d btn-sm" onclick="dR('+i+')">🗑</button></div>'+
         '<div class="fgrid">'+
-        '<div class="fg"><label>Plato principal</label><input type="text" class="fi" value="'+r.principal+'" onchange="uR('+i+',\'principal\',this.value)"></div>'+
-        '<div class="fg"><label>Entrada</label><input type="text" class="fi" value="'+r.entrada+'" onchange="uR('+i+',\'entrada\',this.value)"></div>'+
-        '<div class="fg"><label>Guarnición</label><input type="text" class="fi" value="'+r.guarnicion+'" onchange="uR('+i+',\'guarnicion\',this.value)"></div>'+
-        '<div class="fg"><label>Bebida</label><input type="text" class="fi" value="'+r.bebida+'" onchange="uR('+i+',\'bebida\',this.value)"></div>'+
+        '<div class="fg"><label>Plato principal</label><input type="text" class="fi" value="'+esc(r.principal)+'" onchange="uR('+i+',\'principal\',this.value)"></div>'+
+        '<div class="fg"><label>Entrada</label><input type="text" class="fi" value="'+esc(r.entrada)+'" onchange="uR('+i+',\'entrada\',this.value)"></div>'+
+        '<div class="fg"><label>Guarnición</label><input type="text" class="fi" value="'+esc(r.guarnicion)+'" onchange="uR('+i+',\'guarnicion\',this.value)"></div>'+
+        '<div class="fg"><label>Bebida</label><input type="text" class="fi" value="'+esc(r.bebida)+'" onchange="uR('+i+',\'bebida\',this.value)"></div>'+
         '<div class="fg"><label>Precio</label><input type="number" class="fi" value="'+r.precio+'" onchange="uR('+i+',\'precio\',parseInt(this.value))"></div>'+
         '<div class="fg"><label>Platos disponibles (este evento)</label><input type="number" min="0" class="fi" placeholder="Sin límite" value="'+(stockDe(r.id)===null?'':stockDe(r.id))+'" onchange="uS(\''+r.id+'\',this.value)"></div>'+
         '</div>'+lineaStock(r.id)+'</div>';
@@ -1836,7 +2135,7 @@ function renderMenu() {
     '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px;display:flex;justify-content:space-between">🍺 Adicionales <button class="btn btn-p btn-sm" onclick="addA()">+ Agregar</button></div>'+
     D.menu.adicionales.map(function(a,i){
       return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid rgba(193,127,78,.2)">'+
-        '<input type="text" class="fi" style="flex:1;background:transparent;border:none;padding:0" value="'+a.nombre+'" onchange="uA('+i+',\'nombre\',this.value)">'+
+        '<input type="text" class="fi" style="flex:1;background:transparent;border:none;padding:0" value="'+esc(a.nombre)+'" onchange="uA('+i+',\'nombre\',this.value)">'+
         '<input type="number" class="fi" style="width:100px" value="'+a.precio+'" onchange="uA('+i+',\'precio\',parseInt(this.value))">'+
         '<span style="font-size:12px;color:#888">$/u</span>'+
         '<button class="btn btn-d btn-sm" onclick="dA('+i+')">🗑</button></div>';
@@ -1873,26 +2172,59 @@ function renderConfig() {
   document.getElementById('cfg-cuerpo').innerHTML=
     '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px">🔗 Sincronización</div>'+
     '<div class="alert '+(D.gasUrl?'alert-ok':'alert-w')+'" style="margin-bottom:14px">'+(D.gasUrl?'✅ Sincronización activa':'⚠️ Sin sincronización — solo en este dispositivo')+'</div>'+
-    '<div class="fg"><label>URL del Google Apps Script</label><input type="text" class="fi" id="cfg-gas" value="'+(D.gasUrl||'')+'" placeholder="https://script.google.com/macros/s/.../exec"></div>'+
+    '<div class="fg"><label>URL del Google Apps Script</label><input type="text" class="fi" id="cfg-gas" value="'+esc(D.gasUrl||'')+'" placeholder="https://script.google.com/macros/s/.../exec"></div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-p btn-sm" onclick="guardarGas()">💾 Guardar</button><button class="btn btn-s btn-sm" id="btn-actualizar-cfg" onclick="actualizarDatos(\'btn-actualizar-cfg\')">🔄 Sincronizar</button></div></div>'+
-    '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px">🔑 PINs</div>'+
-    '<table><thead><tr><th>Rol</th><th>PIN actual</th><th>Nuevo PIN</th><th></th></tr></thead><tbody>'+
-    roles.map(function(r,i){return'<tr><td>'+labs[i]+'</td><td><span class="badge badge-gy">'+(D.pines[r]||'—')+'</span></td><td><input type="password" class="fi" id="pin-'+r+'" placeholder="Nuevo" style="width:90px;padding:6px 10px"></td><td><button class="btn btn-s btn-sm" onclick="guardarPin(\''+r+'\')">💾</button></td></tr>';}).join('')+
-    '</tbody></table></div>'+
+    '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:6px">🔑 Claves de acceso</div>'+
+    '<div style="font-size:12px;color:#888;margin-bottom:12px;line-height:1.5">Las claves se guardan en el servidor (nadie las puede ver, ni siquiera tú). Puedes usar números, letras o ambos: mínimo 6 caracteres. Mientras más larga y mezclada, más segura (ej. <b>Parrilla2026!</b>).</div>'+
+    '<div class="fg"><label>Tu clave de Administrador ACTUAL (para confirmar)</label><input type="password" class="fi" id="nc-actual" maxlength="64" autocomplete="current-password"></div>'+
+    roles.map(function(r,i){return '<div style="border-top:1px solid rgba(193,127,78,.2);padding-top:10px;margin-top:10px"><div style="font-size:13px;font-weight:700;margin-bottom:6px">'+labs[i]+'</div>'+
+      '<div class="fgrid"><div class="fg"><label>Clave nueva</label><input type="password" class="fi" id="nc-'+r+'" maxlength="64" autocomplete="new-password"></div>'+
+      '<div class="fg"><label>Repite la clave nueva</label><input type="password" class="fi" id="nc2-'+r+'" maxlength="64" autocomplete="new-password"></div></div>'+
+      '<button class="btn btn-s btn-sm" onclick="cambiarClaveRol(\''+r+'\')">💾 Cambiar clave de '+labs[i]+'</button></div>';}).join('')+
+    '<div style="border-top:1px solid rgba(193,127,78,.2);padding-top:12px;margin-top:14px"><div style="font-size:12px;color:#888;margin-bottom:8px;line-height:1.5">¿Se perdió un celular o alguien sabe una clave que no debería? Cierra la sesión de TODOS los dispositivos: cada uno tendrá que ingresar de nuevo.</div>'+
+    '<button class="btn btn-d btn-sm" onclick="cerrarTodasSesiones()">🚪 Cerrar sesión en todos los dispositivos</button></div></div>'+
     '<div class="card"><div style="font-size:14px;font-weight:700;color:#C17F4E;margin-bottom:12px">💾 Datos</div>'+
     '<div style="display:flex;gap:8px;flex-wrap:wrap">'+
     '<button class="btn btn-s btn-sm" onclick="exportarReporte(D.evId)">📥 Exportar reporte</button>'+
     '<button class="btn btn-d btn-sm" onclick="limpiarDatos()">🗑 Limpiar datos del evento</button></div></div>';
 }
 
-function guardarGas(){D.gasUrl=(document.getElementById('cfg-gas')||{value:''}).value.trim();guardar();if(D.gasUrl)iniciarSync();toast('URL guardada','ok');renderConfig();}
-function guardarPin(r){var v=(document.getElementById('pin-'+r)||{value:''}).value.trim();if(!v){toast('Ingresa el PIN','w');return;}D.pines[r]=v;guardar();renderConfig();toast('PIN actualizado','ok');}
+function guardarGas(){
+  var v=(document.getElementById('cfg-gas')||{value:''}).value.trim();
+  if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(v)){toast('Esa no es una dirección válida de Google Apps Script','e');return;}
+  D.gasUrl=v;guardar();if(D.gasUrl)iniciarSync();toast('URL guardada','ok');renderConfig();
+}
+function valorCampo(id){var e=document.getElementById(id);return e?e.value:'';}
+function cambiarClaveRol(r){
+  var nueva=valorCampo('nc-'+r), rep2=valorCampo('nc2-'+r), actual=valorCampo('nc-actual');
+  if(!actual){toast('Escribe tu clave de Administrador actual','w');return;}
+  if(nueva.length<6){toast('La clave nueva debe tener al menos 6 caracteres','w');return;}
+  if(nueva.length>64){toast('La clave nueva es demasiado larga','w');return;}
+  if(nueva!==rep2){toast('Las dos claves nuevas no coinciden','w');return;}
+  fetchJson(urlBase('cambiarClave','&rol='+encodeURIComponent(r)+'&nueva='+encodeURIComponent(nueva)+'&actual='+encodeURIComponent(actual)),30000).then(function(res){
+    if(res&&res.auth){sesionVencida();return;}
+    if(res&&res.ok){
+      if(res.token){D.sesion.token=res.token;D.sesion.exp=res.exp;guardarSesion();}
+      toast('Clave cambiada ✓'+(r!=='admin'?' (esa persona deberá ingresar de nuevo)':''),'ok');
+      renderConfig();
+    } else if(res&&res.bloqueado){ toast('Demasiados intentos. Espera '+(res.minutos||15)+' minutos.','e'); }
+    else toast((res&&res.error)||'No se pudo cambiar la clave','e');
+  }).catch(function(){toast('Sin conexión: no se pudo cambiar la clave','e');});
+}
+function cerrarTodasSesiones(){
+  if(!confirm('¿Cerrar la sesión de TODOS los dispositivos? Tú te quedas dentro; los demás tendrán que ingresar de nuevo.'))return;
+  fetchJson(urlBase('cerrarSesiones'),30000).then(function(res){
+    if(res&&res.auth){sesionVencida();return;}
+    if(res&&res.ok){D.sesion.token=res.token;D.sesion.exp=res.exp;guardarSesion();toast('Sesiones cerradas en todos los dispositivos ✓','ok');}
+    else toast((res&&res.error)||'No se pudo','e');
+  }).catch(function(){toast('Sin conexión','e');});
+}
 function limpiarDatos(){if(!confirm('¿Limpiar TODOS los datos del evento actual? Se borrarán también en los demás dispositivos.'))return;D.mesas=D.mesas.filter(function(m){return m.evId!==D.evId;});D.reservas=D.reservas.filter(function(r){return r.evId!==D.evId;});encolar({t:'clear',evId:D.evId});toast('Datos limpiados','ok');refrescarPagina();}
 
 // ════════ FORMULARIO RESERVA PÚBLICA ════════
 var qtysRes={};
 
-function irReserva(){renderFormaReserva();mostrar('reserva-publica');}
+function irReserva(){D.publico=true;renderFormaReserva();mostrar('reserva-publica');cargarConfigPublica();}
 
 function renderFormaReserva(){
   var ev=getEv();
@@ -1900,11 +2232,11 @@ function renderFormaReserva(){
   document.getElementById('res-evdet').textContent=ev?((ev.fecha?'📅 '+ev.fecha+' ':'')+( ev.lugar?'📍 '+ev.lugar:'')):'';
   qtysRes={};
   document.getElementById('res-platos').innerHTML=D.menu.rituales.map(function(r){
-    return '<div class="plato-fila">'+
+    return '<div class="plato-fila" id="pf-'+r.id+'">'+
       '<div style="flex:1">'+
-      '<div class="plato-nom">🥩 '+r.nombre+'</div>'+
-      '<div style="font-size:13px;color:#C9C9C9;margin-top:2px;font-weight:700">'+r.principal+'</div>'+
-      '<div class="plato-desc">'+r.entrada+' · '+r.guarnicion+'<br>🥤 '+r.bebida+'</div>'+
+      '<div class="plato-nom" style="color:#E85F1A">'+esc(r.nombre)+'</div>'+
+      '<div style="font-size:13px;color:#C9C9C9;margin-top:2px;font-weight:700">'+esc(r.principal)+'</div>'+
+      '<div class="plato-desc">'+esc(r.entrada)+' · '+esc(r.guarnicion)+'<br>🥤 '+esc(r.bebida)+'</div>'+
       '<div class="plato-precio">'+peso(r.precio)+' por persona</div>'+
       '</div>'+
       '<div class="qc" style="flex-shrink:0">'+
@@ -1917,7 +2249,8 @@ function renderFormaReserva(){
 }
 
 function chgQRes(rid,d){
-  qtysRes[rid]=Math.max(0,(qtysRes[rid]||0)+d);
+  qtysRes[rid]=Math.min(30,Math.max(0,(qtysRes[rid]||0)+d));
+  var pf=document.getElementById('pf-'+rid); if(pf) pf.classList.toggle('sel',qtysRes[rid]>0);
   var el=document.getElementById('qres-'+rid);if(el)el.textContent=qtysRes[rid];
   actualizarTotalRes();
 }
@@ -1934,26 +2267,34 @@ function enviarReserva(){
   var nom=(document.getElementById('r-nom')||{value:''}).value.trim();
   var tel=(document.getElementById('r-tel')||{value:''}).value.trim();
   var pers=parseInt((document.getElementById('r-pers')||{value:'1'}).value)||1;
-  if(!nom){toast('Ingresa tu nombre','w');return;}
-  if(!tel){toast('Ingresa tu WhatsApp','w');return;}
+  if(!nom||nom.length<2){toast('Ingresa tu nombre','w');return;}
+  if(nom.length>80){toast('El nombre es demasiado largo','w');return;}
+  var dig=tel.replace(/\D/g,'');
+  if(dig.length<7||dig.length>15){toast('Ingresa un número de WhatsApp válido','w');return;}
+  if(pers<1||pers>30){toast('Las personas deben ser entre 1 y 30','w');return;}
   var rits=Object.keys(qtysRes).filter(function(id){return qtysRes[id]>0;}).map(function(id){return{rid:id,qty:qtysRes[id]};});
   if(!rits.length){toast('Selecciona al menos un plato','w');return;}
+  // Espera corta solo entre envíos reales (antes también contaba al olvidar un dato y dejaba el formulario "pegado").
+  // El personal con sesión no tiene espera: carga reservas una tras otra.
+  var ahoraMs=Date.now();
+  if(!tokenVigente() && ahoraMs-(window.__ultRes||0)<5000){toast('Un momento, espera unos segundos y vuelve a enviar','w');return;}
+  window.__ultRes=ahoraMs; rechazoPublico='';
   var r={id:uid(),evId:D.evId,nombre:nom,tel:tel,personas:pers,rituales:rits,obs:'',estado:'pendiente',hora:new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'}),fechaRes:new Date().toLocaleDateString('es-CO')};
   D.reservas.push(r);
   pushReserva(r);
   var ev=getEv();
   var num=tel.replace(/\D/g,'');
   var rd=rits.map(function(x){var rt=getRit(x.rid);return rt?x.qty+'× '+rt.nombre+' ('+rt.principal+')':'';}).join(', ');
-  var msg=encodeURIComponent('🔥 *¡Reserva confirmada — A-BRASAS!*\n\nHola *'+nom+'* 🎉\n\nTu lugar está apartado:\n🥩 '+rd+'\n📅 '+(ev?ev.fecha:'')+'\n📍 '+(ev?ev.lugar:'')+'\n\nPago el día del evento. ¡Te esperamos! 🔥\n\n_A-BRASAS · Amigos & Parrilla_');
+  var msg=encodeURIComponent('✅ *¡Reserva confirmada — A-BRASAS!*\n\nHola *'+nom+'* 👋\n\nTu lugar está apartado:\n🍽️ '+rd+'\n📅 '+(ev?ev.fecha:'')+'\n📍 '+(ev?ev.lugar:'')+'\n\nPago el día del evento. ¡Te esperamos! 🙌\n\n_A-BRASAS · Amigos & Parrilla_');
   document.getElementById('res-card').innerHTML=
     '<div style="text-align:center;padding:30px 10px">'+
-    '<div style="font-size:64px;margin-bottom:12px">🎉</div>'+
+    '<div style="font-size:64px;margin-bottom:12px">✅</div>'+
     '<div style="font-size:26px;font-weight:700;color:#E85F1A;margin-bottom:8px;letter-spacing:2px">¡RESERVA CONFIRMADA!</div>'+
-    '<div style="color:#C9C9C9;margin-bottom:6px;font-size:15px">Hola <strong>'+nom+'</strong>, tu lugar está apartado.</div>'+
-    '<div style="color:#C17F4E;font-size:14px;margin-bottom:6px">'+rd+'</div>'+
-    '<div style="color:#888;font-size:13px;margin-bottom:22px">'+(ev?ev.nombre:'')+'</div>'+
+    '<div style="color:#C9C9C9;margin-bottom:6px;font-size:15px">Hola <strong>'+esc(nom)+'</strong>, tu lugar está apartado.</div>'+
+    '<div style="color:#C17F4E;font-size:14px;margin-bottom:6px">'+esc(rd)+'</div>'+
+    '<div style="color:#888;font-size:13px;margin-bottom:22px">'+esc(ev?ev.nombre:'')+'</div>'+
     '<div id="res-estado" style="font-size:13px;margin-bottom:16px;line-height:1.5"></div>'+
-    '<a href="https://wa.me/57'+num+'?text='+msg+'" target="_blank" style="text-decoration:none;display:block;margin-bottom:10px">'+
+    '<a href="https://wa.me/57'+num+'?text='+msg+'" target="_blank" rel="noopener noreferrer" style="text-decoration:none;display:block;margin-bottom:10px">'+
     '<button style="width:100%;padding:14px;background:#25D366;color:#fff;font-size:15px;font-weight:700;border:none;border-radius:8px;cursor:pointer;font-family:Arial,sans-serif">💬 Enviar confirmación por WhatsApp</button>'+
     '</a>'+
     '<button onclick="resetearReserva()" style="width:100%;padding:11px;background:#1E1E1E;color:#C9C9C9;font-size:13px;border:1px solid rgba(193,127,78,.2);border-radius:8px;cursor:pointer;font-family:Arial,sans-serif">📋 Hacer otra reserva</button>'+
@@ -1990,8 +2331,8 @@ function abrirModalEvlist(){
   document.getElementById('evlist-body').innerHTML=D.eventos.map(function(ev){
     return '<div class="mcard" style="cursor:pointer" onclick="seleccionarEvento(\''+ev.id+'\')">'+
       '<div class="mcard-top"><div class="mcard-info">'+
-      '<div class="mcard-nom">'+ev.nombre+'</div>'+
-      '<div class="mcard-sub">📅 '+(ev.fecha||'—')+' · 👥 '+ev.cupos+' cupos</div>'+
+      '<div class="mcard-nom">'+esc(ev.nombre)+'</div>'+
+      '<div class="mcard-sub">📅 '+esc(ev.fecha||'—')+' · 👥 '+esc(ev.cupos)+' cupos</div>'+
       '</div>'+(ev.activo?'<span class="badge badge-ok">Activo</span>':'')+
       '</div></div>';
   }).join('');
@@ -2025,7 +2366,15 @@ actualizarIndicador();
 // Detectar link de reserva
 var params=new URLSearchParams(window.location.search);
 var evParam=params.get('ev');
+// Sesión guardada (llave temporal de 24 h): si sigue vigente se entra directo; si no, se pide la clave
+if(!evParam) {
+  cargarSesion();
+  if(D.sesion) entrarApp();
+  else limpiarSiSinSesion();
+  setInterval(function(){ if(D.rol && !tokenVigente()) sesionVencida(); }, 30000);
+}
 if(evParam){
+  if(!RE_ID.test(String(evParam))) { document.body.innerHTML = '<p style="color:#ccc;padding:30px;font-family:Arial">Enlace no válido.</p>'; throw new Error('evento no válido'); }
   // El evento del link manda SIEMPRE. Antes, si el teléfono del cliente no conocía ese
   // evento, la reserva se guardaba con otro evId y el personal nunca la veía.
   D.publico=true;
