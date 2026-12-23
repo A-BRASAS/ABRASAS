@@ -652,6 +652,11 @@ function dispRitual(rid, res) {
   return s - p.vend - p.pend;
 }
 
+// Texto corto de la forma de pago (incluye pago mixto: parte en efectivo y parte por transferencia)
+function pagoTxt(o) {
+  if(o.pago === 'mixto') return 'Mixto: 💵 ' + peso(o.pagoEf) + ' + 📲 ' + peso(o.pagoTr);
+  return o.pago === 'efectivo' ? 'Efectivo' : (o.pago === 'transferencia' ? 'Transferencia' : '');
+}
 function calcCaja(mesas) {
   var o = {ef:0, tr:0, pend:0, nAb:0, vendido:0};
   mesas.forEach(function(m) {
@@ -660,6 +665,7 @@ function calcCaja(mesas) {
     if(m.cerrada) {
       if(m.pago === 'efectivo') o.ef += t;
       else if(m.pago === 'transferencia') o.tr += t;
+      else if(m.pago === 'mixto') { var pe = Math.min(t, Math.max(0, Number(m.pagoEf)||0)); o.ef += pe; o.tr += t - pe; }
     } else { o.pend += t; o.nAb++; }
   });
   o.cobrado = o.ef + o.tr;
@@ -1495,7 +1501,7 @@ function renderRegistro() {
       (m.obs?'<div class="mcard-obs">📝 '+esc(m.obs)+'</div>':'')+
       '<div class="mcard-tags">'+
       '<span class="badge badge-ok">✅ Registrado</span> '+
-      '<span class="badge badge-cb">'+(m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>'+
+      '<span class="badge badge-cb">'+(m.pago==='mixto'?esc(pagoTxt(m)):m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>'+
       '</div>'+
       '<div class="mcard-total">Total: <strong style="color:#E85F1A">'+peso(totalMesa(m))+'</strong></div>'+
       '</div>'+
@@ -1623,7 +1629,7 @@ function renderMesas() {
       '<div class="mcard-nom">'+esc(m.nombre)+' '+(m.cerrada?'<span class="badge badge-gy">Cerrada</span>':'<span class="badge badge-warn">Abierta</span>')+(porMesa[String(m.mesa)]>1?' <span class="badge badge-gy">'+porMesa[String(m.mesa)]+' cuentas en la mesa</span>':'')+'</div>'+
       '<div class="mcard-sub">'+ritDesc(m.rituales)+'</div>'+
       (m.obs?'<div class="mcard-obs">📝 '+esc(m.obs)+'</div>':'')+
-      '<div class="mcard-tags">'+(m.pago?'<span class="badge badge-cb">'+(m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>':'')+'</div>'+
+      '<div class="mcard-tags">'+(m.pago?'<span class="badge badge-cb">'+(m.pago==='mixto'?esc(pagoTxt(m)):m.pago==='efectivo'?'💵 Efectivo':'📲 Transferencia')+'</span>':'')+'</div>'+
       '<div class="mcard-total">Rituales: '+peso(totalRit(m))+' · Adicionales: '+peso(totalAd(m))+' · <strong style="color:#E85F1A">Total: '+peso(totalMesa(m))+'</strong></div>'+
       '</div>'+
       '<div class="mcard-btns">'+
@@ -1657,10 +1663,17 @@ function abrirCuenta(id) {
     pagoCuenta = m.pago || null;
     document.getElementById('m-cuenta-pago').innerHTML =
       '<div style="font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.8px;margin:14px 0 10px">Forma de pago</div>'+
-      '<div class="pgrid">'+
+      '<div class="pgrid" style="grid-template-columns:1fr 1fr 1fr">'+
       '<div class="popt '+(m.pago==='efectivo'?'sel':'')+'" id="cp-ef" onclick="selPagoCuenta(\'efectivo\')"><div class="picon">💵</div><div class="plbl">Efectivo</div></div>'+
       '<div class="popt '+(m.pago==='transferencia'?'sel':'')+'" id="cp-tr" onclick="selPagoCuenta(\'transferencia\')"><div class="picon">📲</div><div class="plbl">Transferencia</div></div>'+
-      '</div>';
+      '<div class="popt '+(m.pago==='mixto'?'sel':'')+'" id="cp-mx" onclick="selPagoCuenta(\'mixto\')"><div class="picon">🔀</div><div class="plbl">Dos medios</div></div>'+
+      '</div>'+
+      '<div id="cp-mixbox" style="display:none;margin-top:10px;background:#1E1E1E;border-radius:8px;padding:12px">'+
+      '<div style="font-size:12px;color:#888;margin-bottom:8px">¿Cuánto paga en efectivo? El resto va por transferencia.</div>'+
+      '<div class="fgrid"><div class="fg"><label>💵 Efectivo ($)</label><input type="number" inputmode="numeric" min="0" class="fi" id="cp-mx-ef" oninput="actualizarMixto()"></div>'+
+      '<div class="fg"><label>📲 Transferencia ($)</label><input type="number" class="fi" id="cp-mx-tr" readonly></div></div>'+
+      '<div id="cp-mx-msg" style="font-size:12px;margin-top:6px"></div></div>';
+    if(m.pago==='mixto') { selPagoCuenta('mixto'); document.getElementById('cp-mx-ef').value = m.pagoEf||''; actualizarMixto(); }
     document.getElementById('m-cuenta-btns').innerHTML =
       '<button class="btn btn-ok" onclick="cerrarCuenta(\''+id+'\')">💳 Cerrar cuenta</button>'+
       '<button class="btn btn-s" onclick="cerrarModal(\'m-cuenta\')">Cerrar</button>'+
@@ -1823,8 +1836,23 @@ function selPagoCuenta(tipo) {
   pagoCuenta = tipo;
   var m = D.mesas.find(function(x){return x.id===cuentaId;}); if(m) m.pago=tipo;
   var ef=document.getElementById('cp-ef'), tr=document.getElementById('cp-tr');
+  var mx=document.getElementById('cp-mx'), box=document.getElementById('cp-mixbox');
   if(ef) ef.classList.toggle('sel', tipo==='efectivo');
   if(tr) tr.classList.toggle('sel', tipo==='transferencia');
+  if(mx) mx.classList.toggle('sel', tipo==='mixto');
+  if(box) box.style.display = tipo==='mixto' ? 'block' : 'none';
+  if(tipo==='mixto') actualizarMixto();
+}
+// Reparte la cuenta: lo que se escribe en efectivo; el resto queda en transferencia
+function actualizarMixto() {
+  var m = D.mesas.find(function(x){return x.id===cuentaId;}); if(!m) return;
+  var tot = totalMesa(m), inp = document.getElementById('cp-mx-ef'); if(!inp) return;
+  var ef = Math.round(Number(inp.value)||0);
+  var trI = document.getElementById('cp-mx-tr'), msg = document.getElementById('cp-mx-msg');
+  trI.value = (ef >= 0 && ef <= tot) ? tot - ef : '';
+  if(!inp.value) { msg.textContent = 'Total de la cuenta: ' + peso(tot); msg.style.color = '#888'; }
+  else if(ef <= 0 || ef >= tot) { msg.textContent = '⚠️ El efectivo debe ser mayor que 0 y menor que ' + peso(tot); msg.style.color = '#f07c72'; }
+  else { msg.textContent = '✅ ' + peso(ef) + ' efectivo + ' + peso(tot-ef) + ' transferencia = ' + peso(tot); msg.style.color = '#4fc99e'; }
 }
 
 function chgAd(mesaId, itemId, d) {
@@ -1850,6 +1878,11 @@ function cerrarCuenta(id) {
   var m=D.mesas.find(function(x){return x.id===id;}); if(!m) return;
   if(!pagoCuenta&&!m.pago){toast('Selecciona la forma de pago','w');return;}
   if(pagoCuenta) m.pago=pagoCuenta;
+  if(m.pago==='mixto') {
+    var tot=totalMesa(m), ef=Math.round(Number((document.getElementById('cp-mx-ef')||{}).value)||0);
+    if(!(ef>0 && ef<tot)){ toast('Pago con dos medios: escribe cuánto va en efectivo (mayor que 0 y menor al total)','w'); return; }
+    m.pagoEf=ef; m.pagoTr=tot-ef;
+  } else { delete m.pagoEf; delete m.pagoTr; }
   m.cerrada=true; m.activa=false;
   m.horaCierre=new Date().toLocaleTimeString('es-CO',{hour:'2-digit',minute:'2-digit'});
   pushMesa(m);
@@ -1868,7 +1901,7 @@ function renderReservas() {
     lista.push({
       id:m.id, nombre:m.nombre, mesa:m.mesa, tel:m.tel||'',
       rituales:m.rituales, personas:m.personas||1, obs:m.obs||'',
-      pago:m.pago||'', estado:m.cerrada?'cerrada':'activa',
+      pago:m.pago||'', pagoEf:m.pagoEf, pagoTr:m.pagoTr, estado:m.cerrada?'cerrada':'activa',
       tipo:m.tipo||'insitu', total:totalMesa(m), origen:'mesa'
     });
   });
@@ -1892,7 +1925,7 @@ function renderReservas() {
   el.innerHTML=lista.map(function(x){
     var mesaColor=x.estado==='activa'?'background:rgba(42,157,110,.3);border-color:#2a9d6e;color:#4fc99e':x.estado==='cerrada'?'opacity:.6':'';
     var estadoBadge=x.estado==='activa'?'<span class="badge badge-ok">Activo</span>':x.estado==='cerrada'?'<span class="badge badge-gy">Cerrado</span>':'<span class="badge badge-warn">Pendiente</span>';
-    var pagoBadge=x.pago?'<span class="badge badge-cb">'+(x.pago==='efectivo'?'Efectivo':'Transferencia')+'</span>':'';
+    var pagoBadge=x.pago?'<span class="badge badge-cb">'+(x.pago==='mixto'?esc(pagoTxt(x)):x.pago==='efectivo'?'Efectivo':'Transferencia')+'</span>':'';
     var tipoBadge=x.tipo==='insitu'?'<span class="badge badge-nr">In situ</span>':'<span class="badge badge-gy">Reserva</span>';
     var idQ=x.id.replace(/'/g,"\\'");
     var btnAcc=x.estado==='pendiente'
@@ -2092,7 +2125,7 @@ function csvReporte(d) {
   var f = [], L = function(a){ f.push(a.map(csvCelda).join(';')); };
   L(['REPORTE', d.ev.nombre||'', d.ev.fecha||'', d.ev.lugar||'']); L([]);
   L(['MESAS (cuentas)']); L(['Mesa','Nombre','Rituales','Adicionales','Pago','Total']);
-  d.mesas.forEach(function(m){ L([m.mesa, m.nombre, textoRit(m.rituales), totalAd(m), m.pago||'', totalMesa(m)]); });
+  d.mesas.forEach(function(m){ L([m.mesa, m.nombre, textoRit(m.rituales), totalAd(m), pagoTxt(m), totalMesa(m)]); });
   L([]); L(['RESERVAS']); L(['Nombre','Teléfono','Rituales','Estado','Mesa','Pago','Total']);
   d.reservas.forEach(function(r){ L([r.nombre, r.tel||'', textoRit(r.rituales), r.estado==='confirmada'?'Confirmada':'Pendiente', r.mesa||'', r.pago||'', totalMesa(r)]); });
   return '\ufeff' + f.join('\r\n');
@@ -2105,7 +2138,7 @@ function htmlReporte(evId, imprimir) {
     '<h2>'+esc(ev.nombre)+'</h2><p>📅 '+esc(ev.fecha||'—')+' · 📍 '+esc(ev.lugar||'—')+' · Generado: '+new Date().toLocaleString('es-CO')+'</p>'+
     '<div class="res"><div class="rfl"><span>💵 Efectivo</span><strong>'+peso(cEf)+'</strong></div><div class="rfl"><span>📲 Transferencia</span><strong>'+peso(cTr)+'</strong></div><div class="rfl"><span class="total">TOTAL COBRADO</span><strong class="total">'+peso(cj.cobrado)+'</strong></div><div class="rfl"><span>⏳ Por cobrar ('+cj.nAb+' cuentas abiertas)</span><strong>'+peso(cj.pend)+'</strong></div><div class="rfl"><span>Total vendido</span><strong>'+peso(cj.vendido)+'</strong></div></div>'+
     '<h2>Mesas ('+mesas.length+')</h2><table><thead><tr><th>Mesa</th><th>Nombre</th><th>Rituales</th><th>Adicionales</th><th>Pago</th><th>Total</th></tr></thead><tbody>'+
-    mesas.map(function(m){return'<tr><td>'+esc(m.mesa)+'</td><td>'+esc(m.nombre)+'</td><td>'+ritDesc(m.rituales)+'</td><td>'+peso(totalAd(m))+'</td><td>'+esc(m.pago||'—')+'</td><td><strong>'+peso(totalMesa(m))+'</strong></td></tr>';}).join('')+
+    mesas.map(function(m){return'<tr><td>'+esc(m.mesa)+'</td><td>'+esc(m.nombre)+'</td><td>'+ritDesc(m.rituales)+'</td><td>'+peso(totalAd(m))+'</td><td>'+esc(pagoTxt(m)||'—')+'</td><td><strong>'+peso(totalMesa(m))+'</strong></td></tr>';}).join('')+
     '</tbody></table>'+
     '<h2>Reservas ('+reservas.length+')</h2><table><thead><tr><th>Nombre</th><th>Tel.</th><th>Rituales</th><th>Estado</th><th>Mesa</th><th>Pago</th><th>Total</th></tr></thead><tbody>'+
     reservas.map(function(r){return'<tr><td>'+esc(r.nombre)+'</td><td>'+esc(r.tel||'—')+'</td><td>'+ritDesc(r.rituales)+'</td><td>'+(r.estado==='confirmada'?'✅ Confirmada':'⏳ Pendiente')+'</td><td>'+esc(r.mesa||'—')+'</td><td>'+esc(r.pago||'—')+'</td><td><strong>'+peso(totalRit(r))+'</strong></td></tr>';}).join('')+
